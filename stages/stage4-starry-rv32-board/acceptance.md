@@ -18,6 +18,8 @@
 | banner 后反复重入 | CLIC pending 未清除（窗口/偏移错误） |
 | `No working init found` | 板级未提供 initramfs/rootfs |
 | 启动期内存分配失败 | 线程容量或镜像体积超出 RAM 预算 |
+| `[wifi]` probe failed 或未注册 `wlan0` | ESP-Hosted SHM magic/version、boot TLV、DTS `wifi@2f050000` 或 CLIC 输入 35 |
+| `/dev/hci0` 缺失或 HCI Reset/Local Version 超时 | SHM 门铃/中断 35、ESP-Hosted 固件或 HCI worker |
 
 ## 3. 环境
 
@@ -63,17 +65,17 @@ ext2 只读根挂载、用户态 init 标记 `STARRY_RV32_BOARD_INIT_PASSED`，�
 实板运行结果（`/dev/ttyUSB0`，115200 8N1）：
 
 ```text
-boot: prompt reached in 19552 captured bytes
 boot: banner, initramfs, ext2 root, init marker OK
 shell: builtin echo OK
-timer: first uptime 9.76s
-timer: uptime sample 23.99s
-timer: uptime crossed the 13.42s tick wrap in 1 resample(s): 9.76s -> 23.99s
+timer: first uptime 9.31s
+timer: uptime sample 22.21s
+timer: uptime crossed the 13.42s tick wrap in 1 resample(s): 9.31s -> 22.21s
 userspace: dynamic BusyBox uname OK after tick wrap
 stability: shell responsive after userspace command
 PASS: board validation log saved to target/esp32s31-starry/board-test.log
 ```
 
+串口日志 `target/esp32s31-starry/board-test.log` 大小 21,583 B。
 其中 `uname -a` 输出 `Linux starry 10.0.0 10.0.0 riscv32 GNU/Linux`，
 `/proc/uptime` 跨 32 位 tick 回绕后继续递增；子进程退出后 shell 继续响应。
 
@@ -82,4 +84,7 @@ PASS: board validation log saved to target/esp32s31-starry/board-test.log
 - ext2 flash 窗口缺失或校验失败时回退内置 initramfs root 的分支已实现，但本次实板验证
   走的是有效 ext2 rootfs，未触发该回退；
 - `board-test.py --partition-table` 烧写分区表分支未在本次实板验证中使用，本次沿用板上
-  已写入的分区表。
+  已写入的分区表；
+- Wi-Fi 实板连接、DHCP、UDP/TCP 未验证（见 [wifi.md](wifi.md)）；
+- BLE 手机侧配对/GATT 读写未验证，实板已验证 HCI 自测与广播日志（见 [bluetooth.md](bluetooth.md)）；
+  `board-test.py` 的交互 shell 验收不适用于 BLE 测试 rootfs。

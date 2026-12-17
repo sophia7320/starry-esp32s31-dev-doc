@@ -7,7 +7,7 @@
 3. Starry 内核初始化虚拟内存、设备与中断、调度器；
 4. `entry::init_candidates` 安装诊断、trap handler、cgroup、tracepoint；
 5. 挂载 pseudofs（ramfs、proc、sysfs、debugfs、devtmpfs、mqueue 等）；
-6. 启动 epoll worker、alarm task、reclaimer、usbfs pump；
+6. 启动 epoll worker、alarm task、ESP32-S31 HCI worker、reclaimer、usbfs pump；
 7. 初始化 `ax-net` 与 `lo`；
 8. 按顺序查找 init 候选。
 
@@ -28,14 +28,14 @@
 - `somehal::host_initramfs` 接管后，内核从 cpio 挂载根并查找 `/init`；
 - cpio 中的 `init` 为静态 ELF32，打印标记后保持阻塞。
 
-构建产物已验证：镜像含 cpio、大小 4,985,156 B（span `0x4c1144`）、满足 5 MiB `linux`
+构建产物已验证：镜像含 cpio、大小 5,132,612 B（span `0x4e5144`）、满足 5 MiB `linux`
 分区与 loader 约束；cpio 的 name/data 补零由构建期校验强制。实板运行已验证到
 `host initramfs unpacked: UnpackReport { archives: 1, entries: 1 }` 与
 `host root selected: Memory`，`/init` 查找随即开始。此外，`fit_its = None`。
 
 ## 4. 内存预算与线程容量
 
-板级 SRAM 16 MiB，内核启动后可用于堆的空间为 9.16 MiB（`0xB0550000`，`0x928000`）。
+板级 PSRAM 16 MiB，内核启动后可用于堆的空间为 9.16 MiB（`0xB0550000`，`0x928000`）。
 默认调度器为 4096 个线程预留每线程调度存储，启动末期会耗尽该堆：
 
 - 实板表现：`ax_net` 启动 `net-protocol` 执行器时线程资源分配失败，
@@ -58,6 +58,8 @@
 - CLIC 外部输入已接通：ESP32-S31 interrupt matrix 源 9 路由到 CLIC 输入 32
   （S-mode level）；中断处理只屏蔽 UART RX 中断并唤醒 tty 输入工作线程，
   工作线程排空 FIFO 后重新使能中断；
+- interrupt matrix 源 67 路由到 CLIC 输入 35（S-mode level）作为 ESP-Hosted 门铃，
+  由 Wi-Fi 与 HCI 共用，详见 [wifi.md](wifi.md) 与 [bluetooth.md](bluetooth.md)；
 - 软件自 IPI 使用无矩阵源的外部输入 16（S-mode edge），因为本地输入 1
   接受 IP 写入但在该版本上不参与仲裁；
 - CLIC 窗口在 `init_boot_irq_cpu` 中通过 `init_clic` 发布，pending 位清除

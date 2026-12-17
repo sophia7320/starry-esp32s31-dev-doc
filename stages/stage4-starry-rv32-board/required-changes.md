@@ -35,7 +35,8 @@
 
 - 维持阶段 2 约束：SBI DBCN 控制台、CLIC timer（5）；软件自 IPI 使用外部输入 16
   （本地输入 1 在该版本不仲裁）；
-- CLIC 外部输入路由已实现：矩阵源 9 → 输入 32（UART0 RX，S-mode level）；
+- CLIC 外部输入路由已实现：矩阵源 9 → 输入 32（UART0 RX，S-mode level），
+  矩阵源 67 → 输入 35（ESP-Hosted SHM 门铃，S-mode level）；
   UART runtime 驱动仍未注册，FDT `interrupts` 属性未接入通用 IRQ 路由；
 - 控制台输出保持 HAL/SBI，避免 UART0 TX 与 hart0 冲突；输入走独立 RX 中断路径；
 - 时钟域为 64 位；riscv32 离线内核根已记录并恢复；
@@ -54,3 +55,25 @@
 - 预设已启用 `AXBUILD_POST_BUILD=scripts/esp32s31/pack.py`：构建后自动生成 `Image` 与 `linux.size`；
 - 烧写使用 `espflash`（参数见 `global-data.md`）；
 - 自动化板测入口 `scripts/esp32s31/board-test.py` 完成烧写、复位、串口抓取与验收检查。
+
+## 6. Wi-Fi
+
+- `drivers/net/esp32s31-hosted` 实现 ESP-Hosted SHM 传输、STA 扫描/认证/关联与
+  WPA2-PSK/CCMP 四次握手；`drivers/net/wifi-wpa2` 提供共享 PMK 派生与握手算法；
+- `drivers/ax-driver` 的 `esp32s31-wifi` feature 与 FDT 探测注册 `wlan0` 和
+  `wifi_control`；Starry 板级预设在 Wi-Fi 构建启用该 feature；
+- Starry wext ioctl 以 stage→commit 切换 STA/Software AP；ax-net 在 STA 成功后启用
+  DHCP client，SoftAP 使用 `192.168.50.1/24` 与 DHCP server；
+- `scripts/esp32s31/build-wifi-rootfs.sh` 生成包含 `/bin/wifi_setup` 的 rootfs overlay；
+- WPA3-SAE 未启用；实板连接、DHCP、UDP/TCP 未验证；详见 [wifi.md](wifi.md)。
+
+## 7. 蓝牙（HCI / BLE）
+
+- `drivers/ax-driver/src/esp_hosted/{shm,hci}.rs` 提供 SHM 与 HCI H4 辅助；
+  `os/StarryOS/kernel/src/pseudofs/dev/hci.rs` 的单 kernel worker 持有 SHM ring 与
+  CLIC 输入 35 handler，执行 HCI 自测后导出 `/dev/hci0`；
+- `scripts/esp32s31/build-ble-rootfs.sh` 生成包含静态 `ble-peripheral`（同时作为 `/init`）
+  的 rootfs；BLE 外设提供 `0x1800`/`0x1801`/`0x180A`/`0xA000` 服务与 `0xA001`
+  Read/Write/Notify 特征，并实现 legacy Just Works SMP；
+- 实板已验证 HCI 自测、`/dev/hci0 ready` 与 `BLE_ADVERTISING_STARTED`；手机配对/GATT
+  读写待验证；限制见 [bluetooth.md](bluetooth.md)。

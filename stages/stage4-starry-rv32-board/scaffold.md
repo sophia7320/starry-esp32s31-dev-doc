@@ -21,6 +21,13 @@
 链接产物为 `target/riscv32imac-unknown-none-elf/release/starryos`，`Image` 由构建后打包脚本
 从该 ELF 生成。
 
+板级无线与外设扩展：
+
+- Wi-Fi 构建在预设启用 `ax-driver/esp32s31-wifi`，DTS 增加 `wifi@2f050000` 节点、
+  CLIC `#interrupt-cells = <3>` 与 `chosen/rng-seed`；详见 [wifi.md](wifi.md)；
+- riscv32 Starry 内核包含 ESP-Hosted HCI worker 并导出 `/dev/hci0`；BLE 测试 rootfs 由
+  `scripts/esp32s31/build-ble-rootfs.sh` 生成，详见 [bluetooth.md](bluetooth.md)。
+
 ## 地址布局
 
 | 区域 | 虚拟地址 | 映射 |
