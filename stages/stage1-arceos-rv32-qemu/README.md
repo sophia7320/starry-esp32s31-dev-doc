@@ -7,8 +7,9 @@
 
 | 项 | 状态 |
 |---|---|
-| RV32 单核 QEMU 测试 | `6/6` 通过（SMP-only 用例显式跳过） |
+| RV32 单核 QEMU 测试 | `6/6` 通过（含 `atomic64`；SMP-only 用例显式跳过） |
 | RV64 完整 QEMU 测试 | `8/8` 通过 |
+| `axbuild` 宿主测试 | `600 tests passed` |
 | `cargo fmt --all -- --check` | 通过 |
 | Cargo metadata、`scripts/test` 单测与 `check_ci_routing.py` | 通过（229 个 Python 单测） |
 | `cargo xtask clippy --package ax-atomic` | `4/4 checks passed` |

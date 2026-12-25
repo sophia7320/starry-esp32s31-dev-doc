@@ -116,11 +116,12 @@ pstore、fw-heap、OpenSBI 不进入内核内存图。
 |---|---|
 | `cargo fmt --all -- --check` | 通过 |
 | Cargo metadata、`scripts/test` 单测、`check_ci_routing.py` | 阶段 1/2：229 个 Python 单测通过；阶段 3：236 个通过 |
-| `cargo xtask arceos test qemu --arch riscv32 -g rust` | 阶段 1/2/4：6/6 用例通过 |
+| `cargo xtask arceos test qemu --arch riscv32 -g rust` | 阶段 1：6/6（含 `atomic64`）；阶段 2/4：6/6 |
 | `cargo xtask arceos test qemu --arch riscv64 -g rust` | 阶段 1：8/8 用例通过；阶段 4：6/6 |
 | `cargo xtask arceos build --preset esp32s31` / `qemu-riscv32` / `qemu-riscv64` | 阶段 2 预设构建通过；阶段 4 Image 1,294,584 B |
 | `cargo xtask starry test qemu --arch riscv32` | 阶段 3：3/3；阶段 4：4/4（含 `rv32-lowmem`） |
 | `cargo xtask starry test qemu --arch riscv64 -c pid1` | 阶段 3/4：1/1 用例通过 |
+| `axbuild` 宿主测试 | 阶段 1/2：600 tests passed |
 | `cargo xtask clippy --package ax-atomic` | 阶段 1：4/4 checks passed |
 | `cargo xtask test --since dev` | 阶段 4：62 packages 通过 |
 | 阶段 4 定向 clippy | 13 packages / 281 checks 全部通过 |

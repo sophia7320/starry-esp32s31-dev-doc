@@ -70,6 +70,7 @@ cargo xtask arceos build --preset qemu-riscv64
 
 - ArceOS RV32 QEMU batch：`6/6 case(s) passed`；
 - `esp32s31`、`qemu-riscv32`、`qemu-riscv64` 预设构建通过；
+- `axbuild` 宿主测试 `600 tests passed`；
 - 格式检查、Cargo metadata、`scripts/test` 单测与 `check_ci_routing.py` 通过（阶段 1/2
   共 229 个 Python 单测）。
 

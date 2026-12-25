@@ -77,6 +77,7 @@ ESP32-S31 是 32 位 RISC-V SoC。板级 StarryOS 移植前，需要先让通用
 | `dcf791402` | `ci(qemu): bootstrap riscv32 OpenSBI firmware for apt QEMU` |
 | `e768f45ee` | `fix(ax-atomic): use interrupt-safe 64-bit atomics on riscv32 musl std target` |
 | `505976a3f` | `Merge remote-tracking branch 'upstream/dev' into feat/riscv32-qemu-bringup` |
+| `76128e4a4` | `fix(ax-atomic): gate S-mode backend and cover atomic64` |
 
 PR 保持单个内聚单元：RV32 功能链路需要这些改动一起才能进入 QEMU 测试；不在功能链路上继续拆分独立 PR。
 
@@ -110,11 +111,14 @@ PR 保持单个内聚单元：RV32 功能链路需要这些改动一起才能进
   - ArceOS 测试套件
 - 原子类型和 `Ordering` 从 `ax_atomic` 导入；`AtomicExt` 仅在 `not(target_has_atomic = "64")` 时导入。
 - 按 target 增加 `ax-atomic` 依赖：裸机无原生 64 位原子的目标使用 `ax-atomic-bare` 的
-  `single-core`/`smp` 后端；ArceOS `riscv32gc-unknown-linux-musl` std target 使用
-  `components/ax-atomic/src/riscv32_smode.rs`，保留 core 的 ≤32 位原生原子，`AtomicU64`/
-  `AtomicI64` 在 S-mode 中断屏蔽区间内实现 load/modify/store，避免 hosted seqlock 在中断
-  重入下死锁；该路径不依赖 `portable-atomic`，其余 hosted Linux/Android 目标保留
-  `portable-atomic` `fallback`。详见 `stages/stage1-arceos-rv32-qemu/ax-atomic.md`。
+  `single-core`/`smp` 后端；ArceOS `riscv32gc-unknown-linux-musl` std 构建由 axbuild 注入
+  显式 cfg `ax_atomic_riscv32_smode`，使用 `components/ax-atomic/src/riscv32_smode.rs`，
+  保留 core 的 ≤32 位原生原子，`AtomicU64`/`AtomicI64` 在 S-mode 中断屏蔽区间内实现
+  load/modify/store，避免 hosted seqlock 在中断重入下死锁；通用 riscv32 Linux/musl 目标
+  继续使用 `portable-atomic` `fallback`。axbuild 在该 std 构建拒绝 `max_cpu_num > 1` 与
+  `smp`/`*/smp` feature；S-mode 后端使用硬件 `fence`，在 volatile 写入前放置 release/order
+  fence。新增 `atomic64` QEMU 用例覆盖 64 位原子操作与 timer tick 下的竞争计数。详见
+  `stages/stage1-arceos-rv32-qemu/ax-atomic.md`。
 
 ### Lockdep
 
@@ -216,7 +220,8 @@ cargo xtask clippy --package ax-atomic
 |---|---|
 | 格式检查 | 通过 |
 | Cargo metadata、`scripts/test` 单测、`check_ci_routing.py` | 通过（229 个 Python 单测） |
-| RV32 单核 QEMU batch | `6/6 case(s) passed`（SMP-only 用例在单核下显式跳过） |
+| `axbuild` 宿主测试 | `600 tests passed` |
+| RV32 单核 QEMU batch | `6/6 case(s) passed`（含 `atomic64`；SMP-only 用例在单核下显式跳过） |
 | RV64 完整 QEMU batch | `8/8 case(s) passed` |
 | `ax-atomic` clippy | `4/4 checks passed` |
 
@@ -240,7 +245,7 @@ cargo xtask clippy --package ax-atomic
 
 ## 检查清单
 
-- [x] RV32 单核 general batch 通过。
+- [x] RV32 单核 general batch 通过（含 `atomic64`）。
 - [x] RV64 完整 batch 通过。
 - [x] `cargo fmt --all -- --check` 通过。
 - [x] Cargo metadata、`scripts/test` 单测与 `check_ci_routing.py` 通过。

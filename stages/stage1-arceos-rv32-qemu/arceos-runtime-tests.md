@@ -56,5 +56,5 @@ cargo xtask arceos test qemu --arch riscv32 -g rust
 cargo xtask arceos test qemu --arch riscv64 -g rust
 ```
 
-RV32 batch 为 `6/6 case(s) passed`，RV64 batch 为 `8/8 case(s) passed`；SMP-only 用例在
-单核下显式跳过并记为 pass。
+RV32 batch 为 `6/6 case(s) passed`（含 `atomic64` 用例），RV64 batch 为 `8/8 case(s) passed`；
+SMP-only 用例在单核下显式跳过并记为 pass。
