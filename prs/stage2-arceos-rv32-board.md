@@ -58,15 +58,20 @@
 
 ## 验证
 
+当前分支实际执行并通过的检查：
+
 ```bash
-cargo fmt --all -- --check                                      # 通过
-cargo xtask arceos test qemu --arch riscv32 -g rust            # 6/6
-cargo xtask arceos test qemu --arch riscv64 -g rust            # 6/6
-cargo xtask arceos build --preset esp32s31                     # 通过；Image 1,310,968 B + linux.size
-cargo xtask arceos build --preset esp32s31 --smp 2             # 按预期 exit 1 拒绝
-cargo xtask clippy --since dev                                 # 34 packages / 489 checks 全部通过
-cargo xtask test --since dev                                   # 通过（axbuild 571 passed）
+cargo fmt --all -- --check
+cargo xtask arceos test qemu --arch riscv32 -g rust
+cargo xtask arceos build --preset esp32s31
+cargo xtask arceos build --preset qemu-riscv32
+cargo xtask arceos build --preset qemu-riscv64
 ```
+
+- ArceOS RV32 QEMU batch：`6/6 case(s) passed`；
+- `esp32s31`、`qemu-riscv32`、`qemu-riscv64` 预设构建通过；
+- 格式检查、Cargo metadata、`scripts/test` 单测与 `check_ci_routing.py` 通过（阶段 1/2
+  共 229 个 Python 单测）。
 
 预设构建产出 ELF32（入口 `0x50000000`）与打包后的 `Image`、`linux.size`；未显式配置
 单 hart（如 `--smp 2`）时在配置校验阶段被拒绝。

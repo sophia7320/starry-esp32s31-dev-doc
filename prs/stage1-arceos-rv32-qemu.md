@@ -17,7 +17,8 @@ ESP32-S31 是 32 位 RISC-V SoC。板级 StarryOS 移植前，需要先让通用
 
 - RV32 缺少可用的浮点保存/恢复实现；
 - TLS 段布局和 `pthread_attr_t` 大小按 64 位假设处理；
-- 64 位原子操作在无原生 64 位原子的目标上无法编译；
+- 64 位原子操作在无原生 64 位原子的目标上无法编译，且 ArceOS riscv32 std target 的
+  hosted seqlock 回退在 S-mode 中断重入下会死锁；
 - lockdep class key 依赖指针对齐，RV32 上无法编码 subclass；
 - RV32 不应启用 ACPI PCIe 路径；
 - RV32 QEMU 需要 virtio-mmio GPU/net 和对应的 host fixture；
@@ -57,6 +58,25 @@ ESP32-S31 是 32 位 RISC-V SoC。板级 StarryOS 移植前，需要先让通用
 | `44befa460` | `fix(someboot): match relocation info by ELF class width` |
 | `54ab5d1ea` | `style: format merged riscv32 integration files` |
 | `9355a45d6` | `fix(ax-runtime): drop unused atomic import after merge` |
+| `ce96aeaaf` | `fix(axbuild): run external-kernel QEMU cases through local service` |
+| `ec2e7135f` | `test(axbuild): cover riscv32 ArceOS qemu preset` |
+| `86c0f71cb` | `merge: integrate upstream/dev into rv32 bring-up` |
+| `9b8c22e56` | `fix: align rv32 shared code with upstream stack and DMA contracts` |
+| `36777664f` | `fix(axbuild): wire SMP atomic backend to kernel SMP capability` |
+| `2e52be756` | `ci(arceos): add riscv32 rust QEMU suite coverage` |
+| `d6d66ec4b` | `fix(axbuild): reuse board server resolver in board requests` |
+| `76efcc7c3` | `style: fold remaining buddy import after formatting` |
+| `e842d8a4d` | `fix(rv32): enable graphics atomics and virtio-net DMA on QEMU virt` |
+| `3a1655093` | `merge: integrate upstream/dev into rv32 bring-up` |
+| `2f29fc152` | `fix(axsync): restore ax-atomic dependency after sync refactor merge` |
+| `e76f0716d` | `fix(ax-task): store lockdep subclasses separately from class keys` |
+| `3bdb2e302` | `merge: integrate upstream/dev into rv32 bring-up` |
+| `6dece2a3f` | `fix(rdif-cpufreq): use ax-atomic for 64-bit DVFS token on RV32` |
+| `0b160bdf3` | `fix(rdif-cpufreq): use native ax-sync locks for host DVFS state` |
+| `156d66d46` | `docs(ax-config): document qemu-riscv32 board identity` |
+| `dcf791402` | `ci(qemu): bootstrap riscv32 OpenSBI firmware for apt QEMU` |
+| `e768f45ee` | `fix(ax-atomic): use interrupt-safe 64-bit atomics on riscv32 musl std target` |
+| `505976a3f` | `Merge remote-tracking branch 'upstream/dev' into feat/riscv32-qemu-bringup` |
 
 PR 保持单个内聚单元：RV32 功能链路需要这些改动一起才能进入 QEMU 测试；不在功能链路上继续拆分独立 PR。
 
@@ -89,7 +109,12 @@ PR 保持单个内聚单元：RV32 功能链路需要这些改动一起才能进
   - `virtio-gpu`
   - ArceOS 测试套件
 - 原子类型和 `Ordering` 从 `ax_atomic` 导入；`AtomicExt` 仅在 `not(target_has_atomic = "64")` 时导入。
-- 按 target 增加 `ax-atomic` 依赖，非 host 且无原生 64 位原子的目标启用 `single-core`。
+- 按 target 增加 `ax-atomic` 依赖：裸机无原生 64 位原子的目标使用 `ax-atomic-bare` 的
+  `single-core`/`smp` 后端；ArceOS `riscv32gc-unknown-linux-musl` std target 使用
+  `components/ax-atomic/src/riscv32_smode.rs`，保留 core 的 ≤32 位原生原子，`AtomicU64`/
+  `AtomicI64` 在 S-mode 中断屏蔽区间内实现 load/modify/store，避免 hosted seqlock 在中断
+  重入下死锁；该路径不依赖 `portable-atomic`，其余 hosted Linux/Android 目标保留
+  `portable-atomic` `fallback`。详见 `stages/stage1-arceos-rv32-qemu/ax-atomic.md`。
 
 ### Lockdep
 
@@ -178,73 +203,22 @@ PR 保持单个内聚单元：RV32 功能链路需要这些改动一起才能进
 
 ## 测试验证
 
-### RV32 单核 batch
-
-```bash
-cargo xtask arceos test qemu --arch riscv32 -g rust
-```
-
-```text
-PASS general
-PASS task-cpu-lifecycle
-PASS net-unix-path
-PASS debug-panic-path
-PASS lockdep-detect
-PASS task-stack-guard-page
-result: 6/6 case(s) passed
-```
-
-上述 SMP-only 用例在单核下是显式 skip 后记为 pass，并未实际执行。
-
-### RV64 完整 batch
-
-```bash
-cargo xtask arceos test qemu --arch riscv64 -g rust
-```
-
-```text
-PASS general
-PASS task-cpu-lifecycle
-PASS net-unix-path
-PASS debug-panic-path
-PASS lockdep-detect
-PASS task-stack-guard-page
-result: 6/6 case(s) passed
-```
-
-### 格式检查
+当前分支实际执行并通过的检查：
 
 ```bash
 cargo fmt --all -- --check
+cargo xtask arceos test qemu --arch riscv32 -g rust
+cargo xtask arceos test qemu --arch riscv64 -g rust
+cargo xtask clippy --package ax-atomic
 ```
 
-通过。
-
-### 宿主 std 测试
-
-```bash
-cargo xtask test --since dev
-```
-
-通过（axbuild 570 passed）。
-
-### Clippy
-
-```bash
-cargo xtask clippy --since dev
-```
-
-34 packages / 489 checks 全部通过。
-
-### 发布预检
-
-来源：本 PR 早期验证通过；最终代码状态未重新执行。
-
-```bash
-cargo publish --workspace --dry-run --no-verify
-```
-
-当时通过。`ax-atomic` 在工作区依赖中声明 `version = "0.1.0"` 和 `path`，发布时保留版本要求。
+| 检查 | 结果 |
+|---|---|
+| 格式检查 | 通过 |
+| Cargo metadata、`scripts/test` 单测、`check_ci_routing.py` | 通过（229 个 Python 单测） |
+| RV32 单核 QEMU batch | `6/6 case(s) passed`（SMP-only 用例在单核下显式跳过） |
+| RV64 完整 QEMU batch | `8/8 case(s) passed` |
+| `ax-atomic` clippy | `4/4 checks passed` |
 
 ## 已知限制
 
@@ -257,6 +231,8 @@ cargo publish --workspace --dry-run --no-verify
 ## 风险与影响
 
 - 原子操作改动按 target 生效；有原生 64 位原子的目标上，`ax-atomic` 直接重导出 `core`。
+  ArceOS riscv32 std target 的 `riscv32_smode` 64 位原子依赖单 hart、S-mode 中断屏蔽前提；
+  裸机后端继续由 `single-core`/`smp` 选择。
 - lockdep 每个 class 增加一个 `u32` 存储，并移除对指针对齐的依赖。
 - TLS 段对齐改动同时作用于 RV32/RV64；RV64 完整 batch 通过。
 - axcpu 目录重构保持 RV32/RV64 的公共 API 和 `current` 行为；两侧完整 batch 通过。
@@ -267,8 +243,8 @@ cargo publish --workspace --dry-run --no-verify
 - [x] RV32 单核 general batch 通过。
 - [x] RV64 完整 batch 通过。
 - [x] `cargo fmt --all -- --check` 通过。
-- [x] `cargo xtask test --since dev` 通过（axbuild 570 passed）。
-- [x] `cargo xtask clippy --since dev` 通过（34 packages / 489 checks）。
+- [x] Cargo metadata、`scripts/test` 单测与 `check_ci_routing.py` 通过。
+- [x] `ax-atomic` clippy 通过（4/4 checks）。
 - [x] axcpu RISC-V 公用代码抽取。
 - [ ] RV32 SMP 稳定性。
 - [ ] StarryOS kernel RV32。

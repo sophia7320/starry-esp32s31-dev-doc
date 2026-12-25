@@ -34,7 +34,11 @@
   字段偏移与大小由编译期断言约束；`shm_atime`/`shm_dtime`/`shm_ctime` 使用
   wall-clock 秒（`wall_time().as_secs()`）。
 - `mm/loader.rs`：ELF32 加载、静态 `ET_EXEC`、初始栈 16 字节对齐；RV32 不做重定位。
-- 内核原子统一使用 `ax_atomic`，RV32 启用单核后端。
+- 内核原子统一使用 `ax_atomic`，RV32 启用单核后端；
+- `os/StarryOS/signal` 按 Linux RISC-V32 布局处理信号 ABI；syscall 语义按 RV32 返回
+  offset/rlimit/seccomp 等 ABI 结果；
+- `rv32-abi` 用例覆盖共享内存布局、wall-clock 时间戳、`ENOSYS` 以及 RV32 signal、offset、
+  rlimit、seccomp 与 hwprobe ABI。
 
 ### 高位布局与 uspace 试验
 
@@ -54,8 +58,8 @@
   执行，成功输出 `STARRY_RV32_DYNAMIC_SH_PASSED`；解释器由 `PT_INTERP` 映射，
   auxv 提供 `AT_PHDR`/`AT_ENTRY`/`AT_BASE`。
 - 用例 `rv32-abi`：静态 ELF32 探针验证 `shmctl(IPC_STAT/SHM_STAT)` 的 84 字节布局、
-  attach/detach/change 的 wall-clock 时间戳，以及未声明原始 syscall 的 `ENOSYS`；成功输出
-  `STARRY_RV32_ABI_PASSED`。
+  attach/detach/change 的 wall-clock 时间戳、未声明原始 syscall 的 `ENOSYS`，以及 RV32
+  signal、offset、rlimit、seccomp 与 hwprobe ABI；成功输出 `STARRY_RV32_ABI_PASSED`。
 - `.github/ci/checks/starry.toml` 注册 `test-starry-riscv32-qemu`（`starry:riscv32`）执行
   `starry test qemu --arch riscv32`；容器 `Dockerfile` 构建 `riscv32-softmmu`，preflight 与
   `check-env.sh` 校验 `qemu-system-riscv32`，`check-env.sh` 校验 `rust-src`；RV32 使用自定义
@@ -68,17 +72,20 @@
 
 ## 验证
 
+当前分支实际执行并通过的检查：
+
 ```bash
-cargo fmt --all -- --check                         # 通过
-cargo xtask starry test qemu --arch riscv32        # 3/3
-cargo xtask starry test qemu --arch riscv64 -c pid1 # 1/1
-cargo xtask clippy --package starry-kernel         # 84/84 checks passed
-cargo xtask clippy --package someboot              # 19/19 checks passed
-cargo xtask clippy --package axbuild               # 1/1 checks passed
-cargo xtask test --since dev                       # 61/61 packages passed
-uv run --python 3.13 --no-project python3 -m unittest discover -s scripts/test -p 'test_ci_*.py' # 167/167 tests passed
-uv run --python 3.13 --no-project python3 scripts/test/check_ci_routing.py # 通过
+cargo fmt --all -- --check
+cargo xtask starry test qemu --arch riscv32
+cargo xtask starry test qemu --arch riscv64 -c pid1
 ```
+
+| 检查 | 结果 |
+|---|---|
+| Starry RV32 QEMU batch | `3/3 case(s) passed` |
+| Starry RV64 pid1 | `1/1 case(s) passed` |
+| 格式检查 | 通过 |
+| Cargo metadata、`scripts/test` 单测、`check_ci_routing.py` | 通过（236 个 Python 单测） |
 
 QEMU 日志：内核完成虚拟内存、设备与中断、调度器、pseudofs 与 `ax-net` 初始化后进入用户态；
 静态 init 输出成功标记；动态 shell 经 musl 重定位后输出成功标记；ABI 探针验证共享内存布局、wall-clock 时间戳与 `ENOSYS`。Python `scripts/test` 回归覆盖 ArceOS riscv32 未注册路径回退、影响目标集合与 Check 路由。
